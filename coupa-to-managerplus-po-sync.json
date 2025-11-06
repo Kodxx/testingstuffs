@@ -1,0 +1,567 @@
+{
+  "name": "Coupa to ManagerPlus PO Sync",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 5
+            }
+          ]
+        }
+      },
+      "id": "schedule-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        250,
+        300
+      ],
+      "webhookId": ""
+    },
+    {
+      "parameters": {
+        "url": "={{$env.COUPA_BASE_URL}}/api/purchase_orders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "coupaApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "status",
+              "value": "approved"
+            },
+            {
+              "name": "updated_at[gt_or_eq]",
+              "value": "={{$today.minus({minutes: 10}).toISO()}}"
+            },
+            {
+              "name": "limit",
+              "value": "100"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "get-coupa-pos",
+      "name": "Get Coupa POs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        450,
+        300
+      ],
+      "credentials": {
+        "coupaApi": {
+          "id": "1",
+          "name": "Coupa API"
+        }
+      },
+      "notes": "Fetches purchase orders from Coupa that have been updated in the last 10 minutes"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "po_id",
+              "name": "po_id",
+              "value": "={{$json.id}}",
+              "type": "string"
+            },
+            {
+              "id": "po_number",
+              "name": "po_number",
+              "value": "={{$json.po_number || $json.number}}",
+              "type": "string"
+            },
+            {
+              "id": "supplier_name",
+              "name": "supplier_name",
+              "value": "={{$json.supplier?.name || $json.supplier_name}}",
+              "type": "string"
+            },
+            {
+              "id": "total_amount",
+              "name": "total_amount",
+              "value": "={{$json.total || $json.total_amount}}",
+              "type": "number"
+            },
+            {
+              "id": "currency",
+              "name": "currency",
+              "value": "={{$json.currency?.code || $json.currency || 'USD'}}",
+              "type": "string"
+            },
+            {
+              "id": "status",
+              "name": "status",
+              "value": "={{$json.status}}",
+              "type": "string"
+            },
+            {
+              "id": "created_date",
+              "name": "created_date",
+              "value": "={{$json.created_at || $json.created_date}}",
+              "type": "string"
+            },
+            {
+              "id": "updated_date",
+              "name": "updated_date",
+              "value": "={{$json.updated_at || $json.updated_date}}",
+              "type": "string"
+            },
+            {
+              "id": "ship_to_address",
+              "name": "ship_to_address",
+              "value": "={{$json.ship_to_address?.name || ''}}",
+              "type": "string"
+            },
+            {
+              "id": "line_items",
+              "name": "line_items",
+              "value": "={{$json.order_lines || $json.line_items || []}}",
+              "type": "array"
+            },
+            {
+              "id": "requisitioner",
+              "name": "requisitioner",
+              "value": "={{$json.requisitioner?.email || $json.requisitioner_email || ''}}",
+              "type": "string"
+            },
+            {
+              "id": "buyer",
+              "name": "buyer",
+              "value": "={{$json.buyer?.email || $json.buyer_email || ''}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "normalize-coupa-data",
+      "name": "Normalize Coupa Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        650,
+        300
+      ],
+      "notes": "Extracts and normalizes PO data from Coupa response"
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "split-in-batches",
+      "name": "Split In Batches",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        850,
+        300
+      ],
+      "notes": "Process one PO at a time to handle exists check and create/update"
+    },
+    {
+      "parameters": {
+        "url": "={{$env.MANAGERPLUS_BASE_URL}}/api/purchase-orders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "managerplusApi",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "po_number",
+              "value": "={{$json.po_number}}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": true,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "check-po-exists",
+      "name": "Check PO Exists in ManagerPlus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1050,
+        300
+      ],
+      "credentials": {
+        "managerplusApi": {
+          "id": "2",
+          "name": "ManagerPlus API"
+        }
+      },
+      "notes": "Checks if PO already exists in ManagerPlus by PO number"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "exists_check",
+              "leftValue": "={{$json.data?.length > 0}}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "po-exists-decision",
+      "name": "PO Exists?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1250,
+        300
+      ],
+      "notes": "Determines if we need to create or update the PO"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{$env.MANAGERPLUS_BASE_URL}}/api/purchase-orders",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "managerplusApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"po_number\": \"{{$('Split In Batches').item.json.po_number}}\",\n  \"supplier_name\": \"{{$('Split In Batches').item.json.supplier_name}}\",\n  \"total_amount\": {{$('Split In Batches').item.json.total_amount}},\n  \"currency\": \"{{$('Split In Batches').item.json.currency}}\",\n  \"status\": \"{{$('Split In Batches').item.json.status}}\",\n  \"created_date\": \"{{$('Split In Batches').item.json.created_date}}\",\n  \"updated_date\": \"{{$('Split In Batches').item.json.updated_date}}\",\n  \"ship_to_address\": \"{{$('Split In Batches').item.json.ship_to_address}}\",\n  \"requisitioner\": \"{{$('Split In Batches').item.json.requisitioner}}\",\n  \"buyer\": \"{{$('Split In Batches').item.json.buyer}}\",\n  \"line_items\": {{$('Split In Batches').item.json.line_items}},\n  \"source_system\": \"Coupa\",\n  \"source_id\": \"{{$('Split In Batches').item.json.po_id}}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "create-po",
+      "name": "Create PO in ManagerPlus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1450,
+        200
+      ],
+      "credentials": {
+        "managerplusApi": {
+          "id": "2",
+          "name": "ManagerPlus API"
+        }
+      },
+      "notes": "Creates a new PO in ManagerPlus when it doesn't exist"
+    },
+    {
+      "parameters": {
+        "method": "PUT",
+        "url": "={{$env.MANAGERPLUS_BASE_URL}}/api/purchase-orders/{{$json.data[0].id}}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "managerplusApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"po_number\": \"{{$('Split In Batches').item.json.po_number}}\",\n  \"supplier_name\": \"{{$('Split In Batches').item.json.supplier_name}}\",\n  \"total_amount\": {{$('Split In Batches').item.json.total_amount}},\n  \"currency\": \"{{$('Split In Batches').item.json.currency}}\",\n  \"status\": \"{{$('Split In Batches').item.json.status}}\",\n  \"created_date\": \"{{$('Split In Batches').item.json.created_date}}\",\n  \"updated_date\": \"{{$('Split In Batches').item.json.updated_date}}\",\n  \"ship_to_address\": \"{{$('Split In Batches').item.json.ship_to_address}}\",\n  \"requisitioner\": \"{{$('Split In Batches').item.json.requisitioner}}\",\n  \"buyer\": \"{{$('Split In Batches').item.json.buyer}}\",\n  \"line_items\": {{$('Split In Batches').item.json.line_items}},\n  \"source_system\": \"Coupa\",\n  \"source_id\": \"{{$('Split In Batches').item.json.po_id}}\",\n  \"synced_at\": \"{{$now.toISO()}}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": false,
+              "neverError": false,
+              "responseFormat": "json"
+            }
+          }
+        }
+      },
+      "id": "update-po",
+      "name": "Update PO in ManagerPlus",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1450,
+        400
+      ],
+      "credentials": {
+        "managerplusApi": {
+          "id": "2",
+          "name": "ManagerPlus API"
+        }
+      },
+      "notes": "Updates existing PO in ManagerPlus to true it up with Coupa data"
+    },
+    {
+      "parameters": {
+        "mode": "combine",
+        "combinationMode": "mergeByPosition",
+        "options": {}
+      },
+      "id": "merge",
+      "name": "Merge",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        1650,
+        300
+      ],
+      "notes": "Merges create and update results"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "success",
+              "name": "success",
+              "value": "=true",
+              "type": "boolean"
+            },
+            {
+              "id": "po_number",
+              "name": "po_number",
+              "value": "={{$('Split In Batches').item.json.po_number}}",
+              "type": "string"
+            },
+            {
+              "id": "action",
+              "name": "action",
+              "value": "={{$json.id ? 'updated' : 'created'}}",
+              "type": "string"
+            },
+            {
+              "id": "managerplus_id",
+              "name": "managerplus_id",
+              "value": "={{$json.id}}",
+              "type": "string"
+            },
+            {
+              "id": "timestamp",
+              "name": "timestamp",
+              "value": "={{$now.toISO()}}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "format-result",
+      "name": "Format Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1850,
+        300
+      ],
+      "notes": "Formats the sync result for logging"
+    },
+    {
+      "parameters": {},
+      "id": "loop-back",
+      "name": "Loop Back",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2050,
+        300
+      ],
+      "notes": "Loops back to process next PO in batch"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "error-handler",
+      "name": "Error Handler",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1450,
+        550
+      ],
+      "notes": "Handle any errors during sync process"
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Coupa POs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Coupa POs": {
+      "main": [
+        [
+          {
+            "node": "Normalize Coupa Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Coupa Data": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split In Batches": {
+      "main": [
+        [
+          {
+            "node": "Check PO Exists in ManagerPlus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check PO Exists in ManagerPlus": {
+      "main": [
+        [
+          {
+            "node": "PO Exists?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PO Exists?": {
+      "main": [
+        [
+          {
+            "node": "Update PO in ManagerPlus",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create PO in ManagerPlus",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create PO in ManagerPlus": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update PO in ManagerPlus": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Format Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Result": {
+      "main": [
+        [
+          {
+            "node": "Loop Back",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Back": {
+      "main": [
+        [
+          {
+            "node": "Split In Batches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "createdAt": "2025-11-06T00:00:00.000Z",
+      "updatedAt": "2025-11-06T00:00:00.000Z",
+      "id": "1",
+      "name": "Integration"
+    },
+    {
+      "createdAt": "2025-11-06T00:00:00.000Z",
+      "updatedAt": "2025-11-06T00:00:00.000Z",
+      "id": "2",
+      "name": "PO-Sync"
+    }
+  ],
+  "triggerCount": 1,
+  "updatedAt": "2025-11-06T00:00:00.000Z",
+  "versionId": "1"
+}
