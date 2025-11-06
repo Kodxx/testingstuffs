@@ -1,3 +1,14 @@
+# n8n Workflows Collection
+
+This repository contains n8n workflows for various integration and automation tasks.
+
+## Available Workflows
+
+1. **Coupa to ManagerPlus Purchase Order Sync** (`coupa-to-managerplus-po-sync.json`) - Automatically synchronizes purchase order data from Coupa to ManagerPlus/Eptura
+2. **AWS Secrets Manager Retrieval** (`aws-secrets-manager-simple.json`) - REST API endpoint to retrieve secrets from AWS Secrets Manager
+
+---
+
 # Coupa to ManagerPlus Purchase Order Sync
 
 This n8n workflow automatically synchronizes purchase order data from Coupa to ManagerPlus/Eptura, ensuring that ManagerPlus always reflects the latest PO information from Coupa (the source of truth).
@@ -267,6 +278,184 @@ For issues or questions:
 2. Review this README for troubleshooting steps
 3. Verify API endpoints and credentials
 4. Test individual nodes in isolation
+
+## License
+
+This workflow is provided as-is for integration purposes.
+
+---
+
+# AWS Secrets Manager Retrieval
+
+This n8n workflow provides a REST API endpoint to retrieve secrets from AWS Secrets Manager. It supports both production and test environments with different AWS credentials.
+
+## Overview
+
+The workflow:
+- Exposes a webhook endpoint that accepts POST requests
+- Receives a secret name and optional environment parameter
+- Retrieves the secret from AWS Secrets Manager using appropriate credentials
+- Returns the secret data as a JSON response
+- Handles both JSON and text-based secrets
+
+## Workflow Files
+
+**aws-secrets-manager-simple.json** (Recommended)
+- Single workflow with embedded AWS credentials
+- Uses AWS Signature V4 signing in a Code node
+- Simpler setup, no external credential configuration needed
+- Self-contained and easier to deploy
+
+## Prerequisites
+
+- n8n Community Edition (or higher)
+- AWS account with Secrets Manager access
+- AWS credentials with `secretsmanager:GetSecretValue` permission
+
+## Setup Instructions
+
+### 1. Import the Workflow
+
+1. Open your n8n instance
+2. Click on "Workflows" in the left sidebar
+3. Click "Import from File"
+4. Select `aws-secrets-manager-simple.json`
+5. The workflow will be imported with all nodes configured
+
+### 2. Configure AWS Credentials
+
+The credentials need to be added in the "Prepare AWS Request" Code node:
+
+1. Open the workflow in n8n
+2. Click on the "Prepare AWS Request" node
+3. Replace the placeholder credentials with your actual AWS credentials
+
+See `CREDENTIALS.md` (not in version control) for the actual credential values.
+
+**Placeholder format in the code:**
+```javascript
+const awsCredentials = environment === 'test'
+  ? {
+      region: 'us-east-2',
+      accessKeyId: 'YOUR_TEST_AWS_ACCESS_KEY_ID',
+      secretAccessKey: 'YOUR_TEST_AWS_SECRET_ACCESS_KEY'
+    }
+  : {
+      region: 'us-east-2',
+      accessKeyId: 'YOUR_PROD_AWS_ACCESS_KEY_ID',
+      secretAccessKey: 'YOUR_PROD_AWS_SECRET_ACCESS_KEY'
+    };
+```
+
+> **Security Note:**
+> - Never commit actual AWS credentials to version control
+> - For production use, consider using environment variables or n8n's credential system
+> - Store your actual credentials in a secure location (password manager, etc.)
+> - The actual credentials are stored in `CREDENTIALS.md` which is gitignored
+
+### 3. Activate the Workflow
+
+1. Click "Active" toggle in the top-right corner
+2. Note the webhook URL (will be displayed in the Webhook node)
+3. The endpoint is now ready to receive requests
+
+## API Usage
+
+### Endpoint
+
+```
+POST https://your-n8n-instance.com/webhook/get-secret
+```
+
+### Request Format
+
+**Body (JSON):**
+```json
+{
+  "secret_name": "your-secret-name",
+  "environment": "prod"  // Optional: "prod" (default) or "test"
+}
+```
+
+### Response Format
+
+**Success Response:**
+```json
+{
+  "success": true,
+  "secret_name": "your-secret-name",
+  "environment": "prod",
+  "data": {
+    "username": "admin",
+    "password": "secret123",
+    "api_key": "abc123xyz"
+  },
+  "version_id": "12345678-1234-1234-1234-123456789abc",
+  "created_date": "2025-11-06T00:00:00.000Z"
+}
+```
+
+**Error Response:**
+```json
+{
+  "success": false,
+  "error": "ResourceNotFoundException: Secret not found",
+  "secret_name": "non-existent-secret",
+  "environment": "prod"
+}
+```
+
+## Example Usage
+
+### Using cURL
+
+```bash
+# Get production secret
+curl -X POST https://your-n8n-instance.com/webhook/get-secret \
+  -H "Content-Type: application/json" \
+  -d '{"secret_name": "database-credentials", "environment": "prod"}'
+
+# Get test secret
+curl -X POST https://your-n8n-instance.com/webhook/get-secret \
+  -H "Content-Type: application/json" \
+  -d '{"secret_name": "api-keys", "environment": "test"}'
+```
+
+## Security Considerations
+
+### Important Security Notes
+
+1. **Credential Protection**
+   - The workflow has placeholder credentials that need to be replaced
+   - For production, use environment variables or n8n's credential system
+   - Rotate credentials regularly
+
+2. **Webhook Security**
+   - The workflow is configured with `"callerPolicy": "any"` for testing
+   - For production, enable authentication on the webhook
+   - Consider IP whitelisting or API key authentication
+
+3. **IAM Permissions**
+   - AWS credentials should have minimal permissions
+   - Only grant `secretsmanager:GetSecretValue` permission
+   - Restrict access to specific secrets using resource ARNs
+
+## Troubleshooting
+
+### Common Issues
+
+**"Invalid Signature" Error**
+- Verify access key and secret key are correct
+- Ensure the region matches your AWS Secrets Manager region (us-east-2)
+- Verify system time is synchronized
+
+**"ResourceNotFoundException"**
+- Verify the secret name is correct (case-sensitive)
+- Ensure the secret exists in the specified region
+
+**"AccessDeniedException"**
+- Verify IAM user/role has `secretsmanager:GetSecretValue` permission
+- Check resource-based policies on the secret
 
 ## License
 
